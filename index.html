@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>3D Horror Escape: The Last Room</title>
+    <!-- Three.js 및 FontAwesome 아이콘 로드 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; font-family: 'Malgun Gothic', sans-serif; background: #000; color: #fff; }
+        
+        #canvas-container { width: 100%; height: 100%; position: absolute; top: 0; left: 0; z-index: 1; pointer-events: auto; }
+        
+        .screen { position: absolute; width: 100%; height: 100%; top: 0; left: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 20; background: rgba(0,0,0,0.95); transition: all 0.3s; pointer-events: auto; }
+        .hidden { display: none !important; }
+        
+        h1 { font-size: 3.5rem; color: #ff3333; text-shadow: 0 0 15px #ff0000; margin-bottom: 30px; letter-spacing: 2px; }
+        h2 { font-size: 2.2rem; color: #fff; margin-bottom: 20px; text-shadow: 0 0 5px rgba(255,255,255,0.5); }
+        button { padding: 15px 40px; font-size: 1.2rem; background: #111; color: #fff; border: 2px solid #ff3333; cursor: pointer; border-radius: 5px; margin: 10px; transition: 0.3s; box-shadow: 0 0 10px rgba(255,51,51,0.3); position: relative; z-index: 30; }
+        button:hover { background: #ff3333; box-shadow: 0 0 20px #ff3333; transform: scale(1.05); }
+        
+        /* 캐릭터 선택 */
+        .char-container { display: flex; gap: 30px; margin: 20px; }
+        .char-box { border: 2px solid #555; padding: 25px; border-radius: 15px; cursor: pointer; text-align: center; width: 140px; transition: 0.3s; background: rgba(20,20,20,0.8); }
+        .char-box:hover, .char-box.selected { border-color: #ff3333; background: rgba(255,51,51,0.25); box-shadow: 0 0 15px rgba(255,51,51,0.5); }
+        .char-box i { font-size: 4.5rem; margin-bottom: 15px; }
+
+        /* 상점 및 보너스 룰렛 */
+        .shop-container { display: flex; width: 85%; height: 60%; gap: 30px; margin-top: 20px; }
+        .shop-panel { flex: 1; background: rgba(15, 15, 15, 0.95); border: 2px solid #333; border-radius: 15px; padding: 25px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .shop-panel h3 { margin-top: 0; font-size: 1.6rem; color: #ff3333; }
+        
+        .roulette-container { position: relative; width: 240px; height: 240px; margin: 15px; }
+        .roulette-wheel { width: 100%; height: 100%; border: 6px solid #ff3333; border-radius: 50%; position: relative; overflow: hidden; transition: transform 3s cubic-bezier(0.1, 0.8, 0.1, 1); background: #222; }
+        .roulette-line { position: absolute; width: 100%; height: 2px; background: #ff3333; top: 50%; left: 0; transform-origin: center; }
+        .roulette-arrow { position: absolute; top: -15px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 14px solid transparent; border-right: 14px solid transparent; border-top: 26px solid #ffcc00; z-index: 12; filter: drop-shadow(0 0 5px #ffcc00); }
+        .wheel-center-text { position: absolute; z-index: 5; background: #000; border: 2px solid #fff; border-radius: 50%; width: 70px; height: 70px; display: flex; justify-content: center; align-items: center; font-size: 0.9rem; text-align: center; font-weight: bold; color: #ffcc00; }
+
+        /* 인게임 HUD 및 아이템 패널 */
+        #game-ui { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; display: flex; flex-direction: column; justify-content: space-between; padding: 25px; box-sizing: border-box; }
+        .ui-top { display: flex; justify-content: space-between; width: 100%; font-size: 1.5rem; font-weight: bold; text-shadow: 2px 2px 4px #000; pointer-events: auto; }
+        
+        .inventory-panel { position: absolute; left: 25px; top: 100px; display: flex; flex-direction: column; gap: 15px; pointer-events: auto; z-index: 15; }
+        .item-btn { width: 140px; padding: 12px; background: rgba(20,20,20,0.85); border: 2px solid #ffcc00; color: #fff; font-size: 0.95rem; border-radius: 8px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px; box-shadow: 0 0 10px rgba(255,204,0,0.2); }
+        .item-btn:hover:not(:disabled) { background: #ffcc00; color: #000; font-weight: bold; }
+        .item-btn:disabled { border-color: #444; color: #555; cursor: not-allowed; box-shadow: none; }
+        .item-count { font-size: 0.8rem; background: rgba(255,255,255,0.2); padding: 2px 8px; border-radius: 10px; margin-top: 3px; }
+
+        .ui-center { display: flex; flex-direction: column; align-items: center; margin: auto; }
+        #timer { font-size: 5rem; color: #ff3333; text-shadow: 0 0 15px #ff0000; font-weight: bold; }
+        
+        .ui-bottom { display: flex; flex-direction: column; align-items: center; gap: 15px; width: 100%; pointer-events: auto; margin-bottom: 25px; }
+        #btn-confirm { padding: 20px 70px; font-size: 1.6rem; background: #800000; font-weight: bold; border: 2px solid #ff3333; color: #fff; cursor: pointer; border-radius: 5px; }
+        #btn-confirm:hover { background: #ff3333; box-shadow: 0 0 20px #ff0000; }
+
+        /* 심장 쿵쾅 연출 가림막 */
+        #waiting-overlay { position: absolute; width: 100%; height: 100%; background: radial-gradient(circle, rgba(0,0,0,0.2) 20%, rgba(0,0,0,0.98) 100%); z-index: 5; pointer-events: none; display: flex; justify-content: center; align-items: center; }
+        .heart-beat-text { font-size: 2.5rem; color: #ff3333; font-weight: bold; text-shadow: 0 0 20px #ff0000; animation: heartbeat 0.5s infinite alternate; }
+
+        /* 부활 모달 버튼 구조 */
+        #revive-modal { position: absolute; z-index: 25; background: rgba(0,0,0,0.98); border: 3px solid #ffcc00; padding: 40px; border-radius: 15px; text-align: center; box-shadow: 0 0 30px #ffcc00; }
+
+        /* 도깨비 점프스케어 */
+        .monster-face { width: 280px; height: 280px; position: relative; margin-bottom: 20px; }
+        .monster-horn-l { position: absolute; top: -35px; left: 40px; width: 0; height: 0; border-left: 20px solid transparent; border-right: 20px solid transparent; border-bottom: 80px solid #ff0000; transform: rotate(-25deg); filter: drop-shadow(0 0 10px #ff0000); }
+        .monster-horn-r { position: absolute; top: -35px; right: 40px; width: 0; height: 0; border-left: 20px solid transparent; border-right: 20px solid transparent; border-bottom: 80px solid #ff0000; transform: rotate(25deg); filter: drop-shadow(0 0 10px #ff0000); }
+        .monster-head { width: 100%; height: 100%; background: radial-gradient(circle, #200000, #030303); border: 5px solid #ff0000; border-radius: 50%; display: flex; flex-direction: column; justify-content: center; align-items: center; box-shadow: 0 0 40px #ff0000; animation: scare-shake 0.1s infinite alternate; }
+        .monster-eyes { display: flex; gap: 50px; margin-bottom: 20px; }
+        .monster-eye { width: 40px; height: 22px; background: #ffcc00; border-radius: 50% 50% 0 0; transform: rotate(-10deg); filter: drop-shadow(0 0 10px #ffcc00); }
+        .monster-eye.right { transform: rotate(10deg) scaleX(-1); }
+        .monster-mouth { width: 110px; height: 35px; background: #111; border: 3px solid #ff0000; border-radius: 0 0 50px 50px; }
+
+        .keyboard-grid { display: grid; grid-template-columns: repeat(3, 60px); grid-gap: 10px; margin: 20px auto; justify-content: center; }
+        .key-cap { width: 60px; height: 60px; background: #222; border: 2px solid #ff3333; border-radius: 8px; display: flex; justify-content: center; align-items: center; font-size: 1.4rem; font-weight: bold; color:#ff3333; }
+        .key-space { grid-column: span 3; width: 200px; height: 45px; margin: 0 auto; background: #222; border: 2px solid #ffcc00; color: #ffcc00; border-radius: 8px; display: flex; justify-content: center; align-items: center; font-weight: bold; font-size: 1.1rem; }
+
+        @keyframes heartbeat { from { transform: scale(0.95); opacity: 0.8; } to { transform: scale(1.05); opacity: 1; } }
+        @keyframes scare-shake { from { transform: scale(1) rotate(-3deg); } to { transform: scale(1.12) rotate(3deg); } }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <div id="waiting-overlay" style="display:none;">
+        <div class="heart-beat-text" id="overlay-text">문이 잠겼습니다... 두근... 두근...</div>
+    </div>
+
+    <!-- 1. 메인 대기 화면 -->
+    <div id="screen-main" class="screen">
+        <h1>THE LAST ROOM</h1>
+        <div style="font-size: 1.3rem; margin-bottom: 25px; color: #bbb;">보유 포인트: <span id="main-points" style="color:#ffcc00; font-weight:bold;">0</span> P | 보유 티켓: <span id="main-tickets" style="color:#00cea6; font-weight:bold;">0</span>개</div>
+        <div>
+            <button onclick="showScreen('screen-char')"><i class="fa-solid fa-play"></i> 게임 시작</button>
+            <button onclick="showScreen('screen-shop')"><i class="fa-solid fa-shop"></i> 상점 / 룰렛</button>
+            <button onclick="showScreen('screen-tutorial')"><i class="fa-solid fa-book"></i> 튜토리얼</button>
+        </div>
+    </div>
+
+    <!-- 2. 튜토리얼 화면 -->
+    <div id="screen-tutorial" class="screen hidden">
+        <h2>조작 방법 (Tutorial)</h2>
+        <div style="background:rgba(10,10,10,0.95); padding:30px; border-radius:10px; border:1px solid #ff3333; max-width:550px; text-align: center;">
+            <div class="keyboard-grid">
+                <div></div>
+                <div class="key-cap">W</div>
+                <div></div>
+                <div class="key-cap">A</div>
+                <div class="key-cap">S</div>
+                <div class="key-cap">D</div>
+                <div class="key-space">SPACEBAR</div>
+            </div>
+            <div class="key-desc" style="margin-top:5px; margin-bottom: 15px;">W/A/S/D 키 또는 방향키로 이동하고, **스페이스바**로 즉시 숨기를 확정합니다.</div>
+            <hr style="border-color:#ff3333; margin: 20px 0; opacity:0.3;">
+            <p style="font-size:1.1rem; line-height:1.8; margin:0; color:#ccc; text-align: left;">
+                <i class="fa-solid fa-door-closed" style="color:#ffcc00;"></i> <b>방 개수 조정:</b> 맵 곳곳에 엄선된 **총 5개의 방**이 배치되어 있습니다.<br>
+                <i class="fa-solid fa-bolt" style="color:#00cea6;"></i> <b>스페이스바 핫키:</b> 마우스 클릭 없이 방 문 앞에서 `Space`를 누르면 즉시 닫힌 문 뒤로 숨게 됩니다.
+            </p>
+        </div>
+        <button onclick="showScreen('screen-main')" style="margin-top:25px;">메인으로</button>
+    </div>
+
+    <!-- 3. 상점 및 룰렛 화면 -->
+    <div id="screen-shop" class="screen hidden">
+        <h2>상점 및 보너스 룰렛</h2>
+        <div style="font-size: 1.3rem; color: #ccc; margin-bottom: 10px;">보유 포인트: <span id="shop-points" style="color:#ffcc00; font-weight:bold;">0</span> P | 보유 티켓: <span id="shop-tickets" style="color:#00cea6; font-weight:bold;">0</span>개</div>
+        
+        <div class="shop-container">
+            <div class="shop-panel">
+                <h3><i class="fa-solid fa-gift"></i> 보너스 룰렛</h3>
+                <div class="roulette-container">
+                    <div class="roulette-arrow"></div>
+                    <div id="roulette-wheel" class="roulette-wheel">
+                        <div class="roulette-line" style="transform: rotate(0deg);"></div>
+                        <div class="roulette-line" style="transform: rotate(45deg);"></div>
+                        <div class="roulette-line" style="transform: rotate(90deg);"></div>
+                        <div class="roulette-line" style="transform: rotate(135deg);"></div>
+                        <div id="wheel-center" class="wheel-center-text" style="top:50%; left:50%; transform:translate(-50%, -50%);">?</div>
+                    </div>
+                </div>
+                <button id="btn-spin" onclick="spinRoulette()" style="border-color:#00cea6;">티켓 사용하기</button>
+            </div>
+            
+            <div class="shop-panel">
+                <h3><i class="fa-solid fa-coins"></i> 티켓 상점</h3>
+                <p>1장당 <b style="color:#ffcc00;">500 포인트</b></p>
+                <i class="fa-solid fa-money-bill-transfer" style="font-size:4.5rem; color:#444; margin:20px 0;"></i>
+                <button onclick="buyTicket()">티켓 구매</button>
+            </div>
+        </div>
+        <button onclick="showScreen('screen-main')" style="margin-top:20px;">메인으로</button>
+    </div>
+
+    <!-- 4. 캐릭터 선택 화면 -->
+    <div id="screen-char" class="screen hidden">
+        <h2>캐릭터 선택</h2>
+        <div class="char-container">
+            <div class="char-box selected" onclick="selectChar(1, this)">
+                <i class="fa-solid fa-user" style="color:#3498db;"></i>
+                <div style="font-weight:bold; margin-top:5px;">루이 (남)</div>
+            </div>
+            <div class="char-box" onclick="selectChar(2, this)">
+                <i class="fa-solid fa-user" style="color:#e84393;"></i>
+                <div style="font-weight:bold; margin-top:5px;">루나 (여)</div>
+            </div>
+        </div>
+        <div>
+            <button onclick="enterGame()" style="background:#800000; border-color:#ff3333;">저택 미로 진입하기</button>
+            <button onclick="showScreen('screen-main')">취소</button>
+        </div>
+    </div>
+
+    <!-- 5. 인게임 플레이 레이어 -->
+    <div id="game-ui" class="hidden">
+        <div class="ui-top">
+            <div><i class="fa-solid fa-dungeon"></i> 라운드: <span id="ui-round">1</span> / 5</div>
+            <div><i class="fa-solid fa-coins" style="color:#ffcc00;"></i> <span id="ui-score">0</span> P</div>
+        </div>
+
+        <div class="inventory-panel">
+            <button id="item-ext-5" class="item-btn" onclick="useTimeCoupon(5)" disabled>
+                <span><i class="fa-solid fa-hourglass-start"></i> +5초 연장권</span>
+                <span class="item-count" id="count-ext-5">0개</span>
+            </button>
+            <button id="item-ext-10" class="item-btn" onclick="useTimeCoupon(10)" disabled>
+                <span><i class="fa-solid fa-hourglass-done"></i> +10초 연장권</span>
+                <span class="item-count" id="count-ext-10">0개</span>
+            </button>
+            <div class="item-btn" style="border-color:#ff3333; pointer-events:none;">
+                <span><i class="fa-solid fa-heart-pulse" style="color:red;"></i> 부활권 소지</span>
+                <span class="item-count" id="count-revive" style="background:red;">0개</span>
+            </div>
+        </div>
+
+        <div class="ui-center">
+            <div id="timer">20</div>
+        </div>
+        <div class="ui-bottom">
+            <button id="btn-confirm" onclick="confirmHide()">숨기 확정 (SPACE)</button>
+        </div>
+    </div>
+
+    <!-- 부활 선택 팝업 -->
+    <div id="screen-revive-choice" class="screen hidden" style="background:rgba(0,0,0,0.98);">
+        <div id="revive-modal">
+            <h2 style="color:#ffcc00;"><i class="fa-solid fa-triangle-exclamation"></i> 술래에게 당했습니다!</h2>
+            <p style="font-size:1.2rem; margin-bottom:25px;">보유 중인 부활권을 사용하여 다시 부활하시겠습니까?</p>
+            <button onclick="triggerReviveNow()" style="background:#00cea6; border-color:#00cea6; color:#000; font-weight:bold; font-size:1.3rem;">부활하기 (쿠폰 소모)</button>
+            <button onclick="rejectRevive()" style="border-color:#555; font-size:1.1rem;">포기하고 메인으로</button>
+        </div>
+    </div>
+
+    <!-- 6. 사망 화면 -->
+    <div id="screen-jumpscare" class="screen hidden">
+        <div class="monster-face">
+            <div class="monster-horn-l"></div>
+            <div class="monster-horn-r"></div>
+            <div class="monster-head">
+                <div class="monster-eyes"><div class="monster-eye"></div><div class="monster-eye right"></div></div>
+                <div class="monster-mouth"></div>
+            </div>
+        </div>
+        <div id="death-reason" style="font-size:2rem; color:#aaa; margin-bottom:10px;"></div>
+        <div style="font-size:4rem; color:red; font-weight:bold; text-shadow:0 0 20px red; letter-spacing:8px;">찾 았 다 !</div>
+        <button onclick="handleGameOver()" style="margin-top:30px;">메인 화면으로</button>
+    </div>
+
+    <!-- 7. 라운드 성공 화면 -->
+    <div id="screen-clear" class="screen hidden">
+        <h2 style="color:#00cea6; text-shadow:0 0 15px #00cea6;">생존 성공</h2>
+        <p style="font-size:1.6rem;" id="clear-msg">포인트를 획득했습니다.</p>
+        <button id="btn-next-round" onclick="nextRound()" style="border-color:#00cea6;">다음 단계 진행</button>
+    </div>
+
+    <script>
+        let points = 1000; 
+        let tickets = 2;
+        let currentRound = 1; 
+        const maxRounds = 5; 
+        
+        let invRevive = 0;
+        let invExt5 = 0;
+        let invExt10 = 0;
+        
+        let gameState = 'MAIN'; 
+        let gameTimer = null;
+        let timeLeft = 20; 
+        let selectedRoom = -1; 
+        let previousBlockedRoom = -1; 
+        let isInsideRoom = false; 
+
+        let scene, camera, renderer;
+        let globalAmbientLight, torchLight;
+        
+        let doors = []; 
+        let doorMeshes = [];
+        let collidableBoxes = [];
+        const playerRadius = 0.8;
+
+        const moveSpeed = 0.20;
+        const rotSpeed = 0.05;
+        let keys = { w:false, a:false, s:false, d:false, ArrowUp:false, ArrowDown:false, ArrowLeft:false, ArrowRight:false };
+
+        const rouletteItems = ["꽝", "부활권", "5초 연장", "10초 연장", "한번 더", "100포인트", "꽝", "부활권"];
+
+        window.onload = function() {
+            init3D();
+            animate();
+            updateUI();
+            
+            // 키 입력 리스너 (스페이스바 이벤트 포함)
+            window.addEventListener('keydown', e => { 
+                if(e.key in keys) keys[e.key] = true; 
+                if(e.key === " " || e.code === "Space") {
+                    e.preventDefault(); // 웹 브라우저 스크롤 현상 방지
+                    if(gameState === 'PLAYING') {
+                        confirmHide();
+                    }
+                }
+            });
+            window.addEventListener('keyup', e => { if(e.key in keys) keys[e.key] = false; });
+        };
+
+        function updateUI() {
+            document.getElementById('main-points').innerText = points;
+            document.getElementById('main-tickets').innerText = tickets;
+            document.getElementById('shop-points').innerText = points;
+            document.getElementById('shop-tickets').innerText = tickets;
+            document.getElementById('ui-score').innerText = points;
+            document.getElementById('ui-round').innerText = currentRound;
+            
+            document.getElementById('count-ext-5').innerText = invExt5 + "개";
+            document.getElementById('count-ext-10').innerText = invExt10 + "개";
+            document.getElementById('count-revive').innerText = invRevive + "개";
+            
+            document.getElementById('item-ext-5').disabled = (invExt5 <= 0);
+            document.getElementById('item-ext-10').disabled = (invExt10 <= 0);
+        }
+
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+            document.getElementById('game-ui').classList.add('hidden');
+            document.getElementById('waiting-overlay').style.display = 'none';
+            if(screenId) {
+                document.getElementById(screenId).classList.remove('hidden');
+                gameState = 'UI_PANEL';
+            } else {
+                gameState = 'PLAYING';
+            }
+            updateUI();
+        }
+
+        function buyTicket() {
+            if (points >= 500) { points -= 500; tickets++; updateUI(); alert("티켓 1장 구매 완료!"); }
+            else { alert("포인트가 부족합니다."); }
+        }
+
+        function spinRoulette() {
+            if(tickets <= 0) { alert("티켓이 없습니다."); return; }
+            tickets--; updateUI();
+            document.getElementById('btn-spin').disabled = true;
+            
+            const wheel = document.getElementById('roulette-wheel');
+            const sector = Math.floor(Math.random() * 8);
+            const deg = (360 * 4) + (sector * 45); 
+            
+            wheel.style.transform = `rotate(${deg}deg)`;
+            
+            setTimeout(() => {
+                const res = rouletteItems[sector];
+                document.getElementById('wheel-center').innerText = res;
+                
+                if(res === "부활권") invRevive++;
+                else if(res === "5초 연장") invExt5++;
+                else if(res === "10초 연장") invExt10++;
+                else if(res === "한번 더") tickets++;
+                else if(res === "100포인트") points += 100;
+                else alert("꽝입니다!");
+                
+                updateUI();
+                document.getElementById('btn-spin').disabled = false;
+            }, 3000);
+        }
+
+        function selectChar(num, el) {
+            document.querySelectorAll('.char-box').forEach(b => b.classList.remove('selected'));
+            el.classList.add('selected');
+        }
+
+        function useTimeCoupon(seconds) {
+            if(gameState !== 'PLAYING') return;
+            if(seconds === 5 && invExt5 > 0) { invExt5--; timeLeft += 5; }
+            else if(seconds === 10 && invExt10 > 0) { invExt10--; timeLeft += 10; }
+            document.getElementById('timer').innerText = timeLeft;
+            updateUI();
+            alert(`${seconds}초 시간이 즉시 연장되었습니다!`);
+        }
+
+        function enterGame() {
+            showScreen(null);
+            document.getElementById('game-ui').classList.remove('hidden');
+            
+            buildMazeHouse();
+            
+            gameState = 'PLAYING';
+            timeLeft = 20; 
+            isInsideRoom = false;
+            document.getElementById('timer').innerText = timeLeft;
+            
+            updateUI();
+
+            if(gameTimer) clearInterval(gameTimer);
+            gameTimer = setInterval(() => {
+                if(gameState !== 'PLAYING') return;
+                timeLeft--;
+                document.getElementById('timer').innerText = timeLeft;
+                
+                checkPlayerInsideRoom();
+
+                if(timeLeft <= 0) {
+                    clearInterval(gameTimer);
+                    handleTimeOutDeath();
+                }
+            }, 1000);
+        }
+
+        function init3D() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x111116);
+            scene.fog = new THREE.FogExp2(0x111116, 0.02); 
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            container.appendChild(renderer.domElement);
+
+            globalAmbientLight = new THREE.AmbientLight(0xffffff, 1.4);
+            scene.add(globalAmbientLight);
+
+            torchLight = new THREE.PointLight(0xfff5ea, 1.8, 30);
+            camera.add(torchLight);
+            scene.add(camera);
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        function createStaticWall(w, h, d, x, y, z, colorHex) {
+            const wallMat = new THREE.MeshStandardMaterial({ color: colorHex || 0x4f473e, roughness: 0.6 });
+            const geom = new THREE.BoxGeometry(w, h, d);
+            const mesh = new THREE.Mesh(geom, wallMat);
+            mesh.position.set(x, y, z);
+            scene.add(mesh);
+
+            const box = new THREE.Box3().setFromObject(mesh);
+            collidableBoxes.push(box);
+            return mesh;
+        }
+
+        function buildMazeHouse() {
+            while(scene.children.length > 2) { 
+                scene.remove(scene.children[scene.children.length - 1]); 
+            }
+            doors = []; 
+            doorMeshes = [];
+            collidableBoxes = [];
+
+            const mapSize = 120; 
+
+            const floorMat = new THREE.MeshStandardMaterial({ color: 0x3d3126, roughness: 0.8 });
+            const floor = new THREE.Mesh(new THREE.PlaneGeometry(mapSize, mapSize), floorMat);
+            floor.rotation.x = -Math.PI/2;
+            scene.add(floor);
+
+            const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x1f1a14, roughness: 0.9 });
+            const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(mapSize, mapSize), ceilingMat);
+            ceiling.position.y = 6; 
+            ceiling.rotation.x = Math.PI/2;
+            scene.add(ceiling);
+
+            // 외각 물리벽
+            createStaticWall(mapSize, 6, 1, 0, 3, -mapSize/2, 0x1a1511);
+            createStaticWall(mapSize, 6, 1, 0, 3, mapSize/2, 0x1a1511);
+            createStaticWall(1, 6, mapSize, -mapSize/2, 3, 0, 0x1a1511);
+            createStaticWall(1, 6, mapSize, mapSize/2, 3, 0, 0x1a1511);
+
+            // 미로 내부 주요 칸막이 구조물
+            const mazeWallPatterns = [
+                { w: 30, h: 6, d: 1, x: -35, z: -25 },
+                { w: 40, h: 6, d: 1, x: 25, z: -25 },
+                { w: 50, h: 6, d: 1, x: -10, z: -5 },
+                { w: 50, h: 6, d: 1, x: 10, z: 15 },
+                { w: 40, h: 6, d: 1, x: -25, z: 30 },
+                { w: 30, h: 6, d: 1, x: 35, z: 35 },
+                { w: 1, h: 6, d: 30, x: -25, z: -10 },
+                { w: 1, h: 6, d: 40, x: 0, z: 10 },
+                { w: 1, h: 6, d: 30, x: 25, z: -10 },
+                { w: 1, h: 6, d: 20, x: -40, z: 20 },
+                { w: 1, h: 6, d: 35, x: 40, z: 15 }
+            ];
+            mazeWallPatterns.forEach(pw => {
+                createStaticWall(pw.w, pw.h, pw.d, pw.x, 3, pw.z, 0x473c32);
+            });
+
+            // ★ 요청 사항 반영: 방 개수를 기존 10개에서 다시 [5개]로 재축소 조정
+            const roomConfig = [
+                { id: 0, x: -50, z: -50, rW: 6, rD: 6 }, // 1번 방
+                { id: 1, x: 50, z: -50, rW: 6, rD: 6 },  // 2번 방
+                { id: 2, x: -45, z: -15, rW: 6, rD: 6 }, // 3번 방
+                { id: 3, x: 45, z: 15, rW: 6, rD: 6 },  // 4번 방
+                { id: 4, x: 0, z: 45, rW: 6, rD: 6 }     // 5번 방
+            ];
+
+            roomConfig.forEach(room => {
+                const rx = room.x;
+                const rz = room.z;
+                const rw = room.rW;
+                const rd = room.rD;
+
+                createStaticWall(rw, 6, 1, rx, 3, rz - rd/2, 0x332a21); // 뒷벽
+                createStaticWall(1, 6, rd, rx - rw/2, 3, rz, 0x332a21); // 좌벽
+                createStaticWall(1, 6, rd, rx + rw/2, 3, rz, 0x332a21); // 우벽
+
+                const wallLeftWidth = (rw - 2.4) / 2;
+                createStaticWall(wallLeftWidth, 6, 1, rx - rw/2 + wallLeftWidth/2, 3, rz + rd/2, 0x332a21); // 앞좌벽
+                createStaticWall(wallLeftWidth, 6, 1, rx + rw/2 - wallLeftWidth/2, 3, rz + rd/2, 0x332a21); // 앞우벽
+                createStaticWall(2.4, 1.6, 1, rx, 5.2, rz + rd/2, 0x332a21); // 문틀 윗벽
+
+                const doorGroup = new THREE.Group();
+                doorGroup.position.set(rx, 0, rz + rd/2);
+
+                const doorMesh = new THREE.Mesh(
+                    new THREE.BoxGeometry(2.2, 4.4, 0.15),
+                    new THREE.MeshStandardMaterial({ color: 0x451a06, roughness: 0.5 })
+                );
+                doorMesh.position.set(0, 2.2, 0);
+                doorGroup.add(doorMesh);
+                doorMeshes.push(doorMesh);
+
+                const doorBox = new THREE.Box3().setFromObject(doorMesh);
+                collidableBoxes.push(doorBox);
+
+                const knob = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.08, 8, 8),
+                    new THREE.MeshStandardMaterial({ color: 0xcca625, metalness: 0.8 })
+                );
+                knob.position.set(0.7, 2.2, 0.1);
+                doorGroup.add(knob);
+
+                const redLamp = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.12, 0.12, 0.25, 8),
+                    new THREE.MeshBasicMaterial({ color: 0xff0000 })
+                );
+                redLamp.position.set(0, 4.8, 0.15);
+                doorGroup.add(redLamp);
+
+                const redLight = new THREE.PointLight(0xff0000, 3.2, 10);
+                redLight.position.set(0, 4.6, 0.5);
+                doorGroup.add(redLight);
+
+                scene.add(doorGroup);
+                doors.push(doorGroup);
+
+                if (room.id === previousBlockedRoom) {
+                    const p1 = createStaticWall(2.5, 0.35, 0.25, rx, 2.2, rz + rd/2 + 0.15, 0x241105);
+                    p1.rotation.z = Math.PI/6;
+                    const p2 = createStaticWall(2.5, 0.35, 0.25, rx, 2.2, rz + rd/2 + 0.15, 0x241105);
+                    p2.rotation.z = -Math.PI/6;
+                }
+            });
+
+            camera.position.set(0, 1.8, 52);
+            camera.rotation.set(0, 0, 0);
+        }
+
+        function checkCollisionAndMove(intendedPos) {
+            const pMin = new THREE.Vector3(intendedPos.x - playerRadius, 0.5, intendedPos.z - playerRadius);
+            const pMax = new THREE.Vector3(intendedPos.x + playerRadius, 4.5, intendedPos.z + playerRadius);
+            const playerBox = new THREE.Box3(pMin, pMax);
+
+            for (let i = 0; i < collidableBoxes.length; i++) {
+                if (playerBox.intersectsBox(collidableBoxes[i])) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (gameState === 'PLAYING') {
+                if (keys.a || keys.ArrowLeft) camera.rotation.y += rotSpeed;
+                if (keys.d || keys.ArrowRight) camera.rotation.y -= rotSpeed;
+
+                let nextPos = camera.position.clone();
+                let isMoving = false;
+
+                if (keys.w || keys.ArrowUp) {
+                    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+                    nextPos.addScaledVector(dir, moveSpeed);
+                    isMoving = true;
+                }
+                if (keys.s || keys.ArrowDown) {
+                    const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(camera.quaternion);
+                    nextPos.addScaledVector(dir, moveSpeed);
+                    isMoving = true;
+                }
+
+                if (isMoving) {
+                    if (!checkCollisionAndMove(nextPos)) {
+                        camera.position.copy(nextPos);
+                    }
+                }
+
+                camera.position.x = Math.max(-57, Math.min(57, camera.position.x));
+                camera.position.z = Math.max(-57, Math.min(57, camera.position.z));
+            }
+            renderer.render(scene, camera);
+        }
+
+        function checkPlayerInsideRoom() {
+            let closeToAnyRoom = false;
+            doors.forEach((door) => {
+                let dist = camera.position.distanceTo(door.position);
+                if(dist < 3.0) { closeToAnyRoom = true; }
+            });
+            isInsideRoom = closeToAnyRoom;
+        }
+
+        function confirmHide() {
+            if(gameState !== 'PLAYING') return;
+            
+            checkPlayerInsideRoom();
+            if(!isInsideRoom) {
+                alert("방 입구 문 앞(약 1미터 전방)까지 이동한 후 스페이스바를 눌러주세요!");
+                return;
+            }
+
+            clearInterval(gameTimer);
+            gameState = 'HIDE_CONFIRMED';
+
+            let minD = 999;
+            selectedRoom = 0;
+            doors.forEach((door, i) => {
+                let d = camera.position.distanceTo(door.position);
+                if(d < minD) { minD = d; selectedRoom = i; }
+            });
+
+            if (selectedRoom === previousBlockedRoom) {
+                alert("이 방은 술래가 이미 폐쇄한 방입니다!");
+                triggerDeathSequence("바리케이드가 쳐진 문틀을 흔들다 술래에게 덮쳐졌습니다.");
+                return;
+            }
+
+            let dPos = doors[selectedRoom].position;
+            camera.position.set(dPos.x, 1.8, dPos.z - 2.5);
+            camera.lookAt(dPos.x, 1.8, dPos.z + 4);
+
+            doorMeshes[selectedRoom].rotation.y = 0; 
+
+            startHorrorVibration();
+        }
+
+        function startHorrorVibration() {
+            document.getElementById('game-ui').classList.add('hidden');
+            const overlay = document.getElementById('waiting-overlay');
+            overlay.style.display = 'flex';
+
+            let timerCounter = 0;
+            let oX = camera.position.x; let oY = camera.position.y; let oZ = camera.position.z;
+
+            let shakeInt = setInterval(() => {
+                let amp = Math.sin(timerCounter * 0.5) * 0.18;
+                camera.position.x = oX + (Math.random() - 0.5) * amp;
+                camera.position.y = oY + (Math.random() - 0.5) * amp;
+                camera.position.z = oZ + (Math.random() - 0.5) * amp;
+                
+                timerCounter++;
+                if(timerCounter >= 100) { 
+                    clearInterval(shakeInt);
+                    camera.position.set(oX, oY, oZ);
+                    overlay.style.display = 'none';
+                    
+                    evaluateHideOutcome();
+                }
+            }, 50);
+        }
+
+        function evaluateHideOutcome() {
+            // 변경된 방 개수(5개)에 맞추어 난수 타겟 범위 수정
+            let taggerTarget = Math.floor(Math.random() * 5);
+            if(taggerTarget === previousBlockedRoom) { taggerTarget = (taggerTarget + 1) % 5; }
+
+            setTimeout(() => {
+                if (selectedRoom === taggerTarget) {
+                    triggerDeathSequence("문 밖에서 쾅 소리가 나더니 술래가 문을 부수고 들어왔습니다!");
+                } else {
+                    previousBlockedRoom = taggerTarget;
+                    points += 100;
+                    
+                    document.getElementById('clear-msg').innerText = `${currentRound}라운드 생존에 성공했습니다!\n보상: +100 P`;
+                    
+                    if (currentRound >= maxRounds) {
+                        document.getElementById('btn-next-round').innerText = "최종 생존 탈출하기";
+                    } else {
+                        document.getElementById('btn-next-round').innerText = "다음 단계 진행";
+                    }
+                    showScreen('screen-clear');
+                }
+            }, 500);
+        }
+
+        function handleTimeOutDeath() {
+            triggerDeathSequence("시간이 초과되었습니다! 방에 숨지 못하고 복도에서 잡혔습니다.");
+        }
+
+        function triggerDeathSequence(reasonText) {
+            clearInterval(gameTimer);
+            gameState = 'DEAD';
+            document.getElementById('death-reason').innerText = reasonText;
+            
+            if(invRevive > 0) {
+                showScreen('screen-revive-choice');
+            } else {
+                showScreen('screen-jumpscare');
+            }
+        }
+
+        function triggerReviveNow() {
+            invRevive--;
+            updateUI();
+            alert("부활 쿠폰을 사용하여 생존 처리됩니다!");
+            
+            points += 100; 
+            previousBlockedRoom = selectedRoom; 
+            
+            document.getElementById('clear-msg').innerText = `부활 찬스로 위기를 극복했습니다!\n생존 보상: +100 P`;
+            showScreen('screen-clear');
+        }
+
+        function rejectRevive() {
+            showScreen('screen-jumpscare');
+        }
+
+        function nextRound() {
+            if(currentRound < maxRounds) { 
+                currentRound++; 
+                enterGame(); 
+            } else { 
+                alert(`축하합니다! 저택의 5개 라운드를 모두 견뎌내고 탈출했습니다!\n최종 보유 포인트: ${points} P`); 
+                currentRound = 1; 
+                previousBlockedRoom = -1; 
+                showScreen('screen-main'); 
+            }
+        }
+
+        function handleGameOver() {
+            currentRound = 1; previousBlockedRoom = -1; showScreen('screen-main');
+        }
+    </script>
+</body>
+</html>
